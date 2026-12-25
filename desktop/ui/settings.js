@@ -239,8 +239,9 @@ async function scanServers() {
   try {
     const view = await invoke("servers");
     renderServers(view);
-    // A problem-only response has no audit log path or scan results.
-    byId("servers-data").hidden = Boolean(view.problem && !view.audit_log_path);
+    // An empty audit log path prevents wrapping, but the scan can still find servers.
+    const hasScanData = view.audit_log_path || view.binary || view.wrapped > 0 || view.rows.length > 0 || view.notes.length > 0;
+    byId("servers-data").hidden = Boolean(view.problem && !hasScanData);
   } catch (error) {
     showBanner(byId("servers-problem"), `Cannot scan servers: ${error}`);
     byId("servers-data").hidden = true;

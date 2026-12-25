@@ -20,6 +20,7 @@ header { display: flex; align-items: flex-start; justify-content: space-between;
 header p { margin: 2px 0 0; font-size: 12px; overflow-wrap: anywhere; }
 .note { margin: 0 0 8px; font-size: 12px; }
 .banner { background: var(--banner); padding: 8px 12px; border-radius: 6px; margin: 12px 0 0; }
+#retry { margin-top: 8px; }
 .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 16px; }
 .stats div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .stats strong { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
