@@ -43,7 +43,7 @@ function selectTab(name, { focus = false } = {}) {
     byId(tab.getAttribute("aria-controls")).hidden = !selected;
   }
   if (focus) chosen.focus();
-  if (chosen.dataset.tab === "servers") scanServers();
+  if (chosen.dataset.tab === "servers" && !byId("servers-scan").disabled) scanServers();
 }
 
 for (const tab of tabs) {
@@ -160,7 +160,6 @@ byId("open-release-page").addEventListener("click", async () => {
 
 // Server names, paths, and reasons come from config files that other programs write.
 let serverRows = [];
-let wrapping = false;
 
 function checkedServerIds() {
   return [...document.querySelectorAll('#servers-rows input[type="checkbox"]:checked')].map(
@@ -169,7 +168,8 @@ function checkedServerIds() {
 }
 
 function updateWrapButton() {
-  byId("servers-wrap").disabled = wrapping || checkedServerIds().length === 0;
+  const wrap = byId("servers-wrap");
+  wrap.disabled = wrap.hidden || byId("servers-scan").disabled || checkedServerIds().length === 0;
 }
 
 // The id comes from the row index only, never from a server name.
@@ -186,6 +186,11 @@ function wrapCell(row, index) {
   td.append(box);
   return td;
 }
+
+byId("servers-rows").addEventListener("click", (event) => {
+  if (event.target.matches("input") || String(getSelection())) return;
+  event.target.closest("tr")?.querySelector("input")?.click();
+});
 
 function showResultLines(lines) {
   byId("servers-results").replaceChildren(
@@ -227,15 +232,27 @@ function renderServers(view) {
       cell(row.reason || ""),
     ]),
   );
-  updateWrapButton();
 }
 
 async function scanServers() {
-  renderServers(await invoke("servers"));
+  setServersBusy(true);
+  try {
+    const view = await invoke("servers");
+    renderServers(view);
+    // A problem-only response has no audit log path or scan results.
+    byId("servers-data").hidden = Boolean(view.problem && !view.audit_log_path);
+  } catch (error) {
+    showBanner(byId("servers-problem"), `Cannot scan servers: ${error}`);
+    byId("servers-data").hidden = true;
+  } finally {
+    byId("servers-loading").hidden = true;
+    byId("servers-wrap").hidden = byId("servers-data").hidden;
+    byId("servers-scan").hidden = false;
+    setServersBusy(false);
+  }
 }
 
-function setWrapping(on) {
-  wrapping = on;
+function setServersBusy(on) {
   byId("servers-scan").disabled = on;
   updateWrapButton();
 }
@@ -249,17 +266,17 @@ byId("servers-scan").addEventListener("click", async () => {
 byId("servers-wrap").addEventListener("click", async () => {
   const rows = checkedServerIds();
   showResultLines(["Wrapping…"]);
-  setWrapping(true);
+  setServersBusy(true);
   try {
     const report = await invoke("wrap_servers", { rows });
     showResultLines(report.results.map((result) => `${result.client} ${result.server}: ${result.message}`));
-    await scanServers();
   } catch (message) {
     showResultLines([]);
     showBanner(byId("servers-problem"), String(message));
-  } finally {
-    setWrapping(false);
+    setServersBusy(false);
+    return;
   }
+  await scanServers();
 });
 
 selectTab(location.hash.slice(1));

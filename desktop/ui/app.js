@@ -85,7 +85,20 @@ function render() {
 }
 
 async function refresh() {
-  latest = await invoke("snapshot");
+  byId("retry").disabled = true;
+  try {
+    latest = await invoke("snapshot");
+  } catch (error) {
+    showBanner(byId("snapshot-error"), `Cannot load dashboard: ${error}`);
+    byId("retry").hidden = false;
+    return;
+  } finally {
+    byId("loading").hidden = true;
+    byId("retry").disabled = false;
+  }
+  showBanner(byId("snapshot-error"), null);
+  byId("retry").hidden = true;
+  byId("dashboard").hidden = false;
   render();
 }
 
@@ -118,6 +131,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+byId("retry").addEventListener("click", refresh);
 byId("open-settings").addEventListener("click", openSettings);
 byId("blocked-only").addEventListener("change", render);
 // A click anywhere on an unread row ticks its checkbox. The checkbox handles a click on

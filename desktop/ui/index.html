@@ -16,31 +16,36 @@
     <p id="source-error" class="banner" hidden></p>
     <p id="malformed" class="banner" hidden></p>
     <p id="settings-problem" class="banner" hidden></p>
-    <section class="stats">
-      <div><strong id="stat-sessions">0</strong><span>sessions</span></div>
-      <div><strong id="stat-tainted">0</strong><span>tainted</span></div>
-      <div><strong id="stat-calls">0</strong><span>calls</span></div>
-      <div><strong id="stat-blocked">0</strong><span>blocked</span></div>
-      <div><strong id="stat-unread">0</strong><span>unread</span></div>
-    </section>
-    <h2>Sessions</h2>
-    <p class="muted note">Taint shows the level before each session's latest call. Ended sessions stay listed.</p>
-    <table>
-      <thead><tr><th>Session</th><th>Taint</th><th>Calls</th><th>Blocked</th><th>Last seen</th></tr></thead>
-      <tbody id="sessions"></tbody>
-    </table>
-    <h2>Recent calls</h2>
-    <label class="filter"><input id="blocked-only" type="checkbox" /> Blocked only</label>
-    <div class="marks">
-      <button type="button" id="mark-selected" disabled>Mark selected as read</button>
-      <button type="button" id="mark-all" disabled>Mark all as read</button>
-    </div>
-    <table class="calls">
-      <colgroup><col class="select" /><col class="time" /><col class="tool" /><col class="decision" /><col class="rule" /><col /></colgroup>
-      <thead><tr><th aria-label="Unread"></th><th>Time</th><th>Tool</th><th>Decision</th><th>Rule</th><th>Reason</th></tr></thead>
-      <tbody id="events"></tbody>
-    </table>
-    <p id="empty" class="muted" hidden>No audit lines yet. Start a proxy with --audit-log pointed at the path above.</p>
+    <p id="loading" class="muted" role="status">Loading audit log…</p>
+    <p id="snapshot-error" class="banner" role="alert" hidden></p>
+    <button type="button" id="retry" hidden>Retry</button>
+    <main id="dashboard" hidden>
+      <section class="stats">
+        <div><strong id="stat-sessions">0</strong><span>sessions</span></div>
+        <div><strong id="stat-tainted">0</strong><span>tainted</span></div>
+        <div><strong id="stat-calls">0</strong><span>calls</span></div>
+        <div><strong id="stat-blocked">0</strong><span>blocked</span></div>
+        <div><strong id="stat-unread">0</strong><span>unread</span></div>
+      </section>
+      <h2>Sessions</h2>
+      <p class="muted note">Taint shows the level before each session's latest call. Ended sessions stay listed.</p>
+      <table>
+        <thead><tr><th>Session</th><th>Taint</th><th>Calls</th><th>Blocked</th><th>Last seen</th></tr></thead>
+        <tbody id="sessions"></tbody>
+      </table>
+      <h2>Recent calls</h2>
+      <label class="filter"><input id="blocked-only" type="checkbox" /> Blocked only</label>
+      <div class="marks">
+        <button type="button" id="mark-selected" disabled>Mark selected as read</button>
+        <button type="button" id="mark-all" disabled>Mark all as read</button>
+      </div>
+      <table class="calls">
+        <colgroup><col class="select" /><col class="time" /><col class="tool" /><col class="decision" /><col class="rule" /><col /></colgroup>
+        <thead><tr><th aria-label="Unread"></th><th>Time</th><th>Tool</th><th>Decision</th><th>Rule</th><th>Reason</th></tr></thead>
+        <tbody id="events"></tbody>
+      </table>
+      <p id="empty" class="muted" hidden>No audit lines yet. Start a proxy with --audit-log pointed at the path above.</p>
+    </main>
     <script src="app.js"></script>
   </body>
 </html>
