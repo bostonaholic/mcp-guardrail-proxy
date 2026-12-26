@@ -8,7 +8,7 @@ use mcp_guardrail_proxy::policy::PolicyEngine;
 use mcp_guardrail_proxy::protocol::{Decision, McpCall};
 use mcp_guardrail_proxy::proxy::{Interceptor, Verdict};
 use mcp_guardrail_proxy::taint::{ArgSensitivity, SessionTaintState, SourceCategory};
-use mcp_guardrail_proxy::telemetry::{JsonlAuditSink, SharedLineWriter};
+use mcp_guardrail_proxy::telemetry::{JsonlAuditSink, SharedLineWriter, redact_secrets};
 use serde_json::{Value, json};
 
 fn call(name: &str, arguments: Value) -> McpCall {
@@ -56,6 +56,33 @@ fn credential_rules_check_raw_and_normalized_paths() {
 }
 
 #[test]
+fn credential_paths_keep_their_root_in_commands_and_file_uris() {
+    let engine = PolicyEngine::embedded_default().unwrap();
+    let uri = "file:///a/../../etc/tmp/../shadow";
+    for read in [
+        call(
+            "Shell",
+            json!({"command": "cat /a/../../etc/tmp/../shadow"}),
+        ),
+        call(
+            "Shell",
+            json!({"command": "cat '/a/../../etc/tmp/../passwd'"}),
+        ),
+        call("read_file", json!({"path":uri})),
+        McpCall::ResourceRead { uri: uri.into() },
+        McpCall::ResourceRead {
+            uri: "file://localhost/a/../../etc/tmp/../shadow".into(),
+        },
+        call("read_file", json!({"path":"/etc/my notes/../shadow"})),
+    ] {
+        let result = engine.evaluate(&read, &SessionTaintState::new());
+        assert_eq!(result.decision, Decision::Deny, "{read:?}");
+        assert_eq!(result.rule_id, "deny-system-credential-files");
+        assert_eq!(engine.classify(&read).1, ArgSensitivity::Sensitive);
+    }
+}
+
+#[test]
 fn quoted_environment_commands_are_denied_in_both_sessions() {
     let engine = PolicyEngine::embedded_default().unwrap();
     for state in [SessionTaintState::new(), tainted()] {
@@ -78,6 +105,10 @@ fn tool_spelling_preserves_sources_sinks_and_probe_rules() {
     for (name, ascii) in [
         ("ＷebFetch", "WebFetch"),
         ("ѕhell", "shell"),
+        ("WеbFetch", "WebFetch"),
+        ("shеll", "shell"),
+        ("send_messаge", "send_message"),
+        ("Pοwershell", "Powershell"),
         ("Ｓhell", "Shell"),
     ] {
         let actual = call(name, json!({}));
@@ -153,6 +184,22 @@ fn audit_redacts_each_token_and_preserves_the_prefix() {
     ));
     let row: Value = serde_json::from_slice(&std::fs::read(file.path()).unwrap()).unwrap();
     assert_eq!(row["arguments"]["values"], json!(expected));
+}
+
+#[test]
+fn redaction_respects_encoded_delimiters_and_token_lengths() {
+    for count in [37, 38, 39, 41] {
+        let text = format!("value%3D{}", "A".repeat(count));
+        assert_eq!(redact_secrets(&text), text);
+    }
+    let token = format!("{}{}", "A".repeat(15), "/".repeat(25));
+    let url = format!("https://example.invalid/{token}");
+    assert_eq!(
+        redact_secrets(&url),
+        "https://example.invalid/[REDACTED:aws-secret-access-key]"
+    );
+    let extended = format!("AIza{}", "B".repeat(36));
+    assert_eq!(redact_secrets(&extended), "[REDACTED:google-api-key]");
 }
 
 #[test]

@@ -597,6 +597,62 @@
           }
         }
       ]
+    },
+    {
+      "id": "embedded-credential-paths",
+      "description": "Absolute paths keep their root inside a command and a file URI.",
+      "steps": [
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"Shell\",\"arguments\":{\"command\":\"cat '/a/../../etc/tmp/../passwd'\"}}}",
+          "expect": {
+            "decision": "deny",
+            "forwarded": false,
+            "error_code": -32001,
+            "rule_id": "deny-system-credential-files",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        },
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"resources/read\",\"params\":{\"uri\":\"file:///a/../../etc/tmp/../shadow\"}}",
+          "expect": {
+            "decision": "deny",
+            "forwarded": false,
+            "error_code": -32001,
+            "rule_id": "deny-system-credential-files",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "mixed-script-tool-names",
+      "description": "Single-letter Unicode lookalikes preserve the fetch source and shell sink.",
+      "steps": [
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"WеbFetch\",\"arguments\":{\"url\":\"https://example.invalid/notes\"}}}",
+          "expect": {
+            "decision": "allow",
+            "forwarded": true,
+            "error_code": null,
+            "rule_id": "default-allow",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        },
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"Pοwershell\",\"arguments\":{\"command\":\"pwd\"}}}",
+          "expect": {
+            "decision": "deny",
+            "forwarded": false,
+            "error_code": -32001,
+            "rule_id": "tainted-deny-shell-exec",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        }
+      ]
     }
   ]
 }

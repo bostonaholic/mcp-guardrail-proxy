@@ -86,9 +86,13 @@ tier2_available() {
       rm -f "$part"
       return 1
     fi
+    if [ "$(sha256_of "$part")" != "$JAR_SHA256" ]; then
+      rm -f "$part"
+      echo "FAIL downloaded tla2tools.jar: SHA-256 mismatch" >&2
+      exit 1
+    fi
     mv "$part" "$JAR" || exit 1
-  fi
-  if [ "$(sha256_of "$JAR")" != "$JAR_SHA256" ]; then
+  elif [ "$(sha256_of "$JAR")" != "$JAR_SHA256" ]; then
     echo "FAIL $JAR: SHA-256 mismatch. Remove the cached jar and retry online." >&2
     exit 1
   fi

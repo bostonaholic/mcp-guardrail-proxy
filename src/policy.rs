@@ -1,6 +1,5 @@
 //! Declarative TOML policy engine that turns an MCP call and the session taint into a decision.
 
-use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::Instant;
@@ -107,26 +106,36 @@ pub enum PolicyError {
 /// Keep the original spelling for policies that explicitly name a Unicode tool.
 struct ToolName<'a> {
     raw: &'a str,
-    normalized: Cow<'a, str>,
+    normalized: Option<String>,
+    confusable: Option<String>,
 }
 
 impl<'a> ToolName<'a> {
     fn new(raw: &'a str) -> Self {
-        let normalized = if raw.is_ascii() {
-            Cow::Borrowed(raw)
-        } else {
-            // NFKC handles width variants. Cyrillic Dze is a separate letter.
-            Cow::Owned(
-                raw.nfkc()
-                    .map(|c| match c {
-                        'ѕ' => 's',
-                        'Ѕ' => 'S',
-                        _ => c,
-                    })
-                    .collect(),
-            )
-        };
-        Self { raw, normalized }
+        let normalized = (!raw.is_ascii()).then(|| raw.nfkc().collect::<String>());
+        let confusable = normalized
+            .as_deref()
+            .filter(|name| !name.is_ascii())
+            .map(|name| name.chars().map(ascii_lookalike).collect());
+        Self {
+            raw,
+            normalized,
+            confusable,
+        }
+    }
+}
+
+/// Apply single-letter UTS #39 mappings only. A full skeleton also rewrites
+/// ordinary ASCII letters (e.g. m to rn), changing the policy's regex input.
+fn ascii_lookalike(c: char) -> char {
+    if c.is_ascii() {
+        return c;
+    }
+    let mut buf = [0; 4];
+    let mut skeleton = unicode_security::skeleton(c.encode_utf8(&mut buf));
+    match (skeleton.next(), skeleton.next()) {
+        (Some(letter), None) if letter.is_ascii_alphabetic() => letter,
+        _ => c,
     }
 }
 
@@ -146,15 +155,16 @@ impl<'a> MatchInput<'a> {
         }
         let decoded = paths.first().unwrap_or(&text);
         if decoded.contains("/.") || decoded.contains('\\') || decoded.starts_with("./") {
-            let mut collapsed = String::with_capacity(decoded.len());
-            for (index, line) in decoded.split('\n').enumerate() {
-                if index > 0 {
-                    collapsed.push('\n');
-                }
-                collapsed.push_str(&collapse_path(line));
-            }
+            // Keep whole paths with spaces as well as paths inside commands.
+            let collapsed = collapse_paths(decoded, |c| c == '\n');
+            let embedded =
+                collapse_paths(decoded, |c| c.is_whitespace() || "'\";|&()<>`=".contains(c));
+            let embedded_changed = embedded != *decoded && embedded != collapsed;
             if collapsed != *decoded {
                 paths.push(collapsed);
+            }
+            if embedded_changed {
+                paths.push(embedded);
             }
         }
         Self {
@@ -165,7 +175,30 @@ impl<'a> MatchInput<'a> {
     }
 }
 
-fn collapse_path(path: &str) -> String {
+fn collapse_paths(text: &str, boundary: impl Fn(char) -> bool) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut start = 0;
+    for (end, separator) in text.match_indices(boundary) {
+        collapse_path(&text[start..end], &mut result);
+        result.push_str(separator);
+        start = end + separator.len();
+    }
+    collapse_path(&text[start..], &mut result);
+    result
+}
+
+fn collapse_path(mut path: &str, result: &mut String) {
+    // A URI's scheme and authority are outside the path and cannot be popped.
+    if let Some((_, rest)) = path.split_once("://") {
+        let authority = rest.find('/').unwrap_or(rest.len());
+        let (prefix, suffix) = path.split_at(path.len() - rest.len() + authority);
+        result.push_str(prefix);
+        path = suffix;
+    }
+    if !path.contains("/.") && !path.contains('\\') && !path.starts_with("./") {
+        result.push_str(path);
+        return;
+    }
     let absolute = path.starts_with(['/', '\\']);
     let mut segments = Vec::new();
     for segment in path.split(['/', '\\']) {
@@ -178,8 +211,10 @@ fn collapse_path(path: &str) -> String {
             _ => segments.push(segment),
         }
     }
-    let root = if absolute { "/" } else { "" };
-    format!("{root}{}", segments.join("/"))
+    if absolute {
+        result.push('/');
+    }
+    result.push_str(&segments.join("/"));
 }
 
 /// A tool-name regex with the argument regexes that must also match.
@@ -225,7 +260,14 @@ impl Matcher {
 
     fn matches_tool(&self, name: &ToolName<'_>) -> bool {
         self.tool.is_match(name.raw)
-            || (name.normalized != name.raw && self.tool.is_match(&name.normalized))
+            || name
+                .normalized
+                .as_deref()
+                .is_some_and(|s| self.tool.is_match(s))
+            || name
+                .confusable
+                .as_deref()
+                .is_some_and(|s| self.tool.is_match(s))
     }
 }
 
