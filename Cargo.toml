@@ -15,6 +15,8 @@ toml = "0.8"
 regex = "1"
 clap = { version = "4", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "io-std", "sync", "time"] }
+unicode-normalization = "0.1"
+percent-encoding = "2"
 
 [dev-dependencies]
 tempfile = "3"
@@ -26,6 +28,9 @@ path = "src/main.rs"
 [[test]]
 name = "integration_test"
 harness = false
+
+[[test]]
+name = "security_redteam"
 
 [profile.dev.package."*"]
 opt-level = 3

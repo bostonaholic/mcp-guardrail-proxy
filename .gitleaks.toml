@@ -1,0 +1,19 @@
+[extend]
+useDefault = true
+
+# Match specific synthetic values only, even inside fixture files.
+[[allowlists]]
+description = "Proxy and replay test data"
+condition = "AND"
+paths = ['''^(src/(proxy|telemetry)\.rs|tests/integration_test\.rs|fixtures/replay-corpus\.json)$''']
+regexes = [
+    '''^gh[p]_REPLAYfake0123456789abcdefghijklmnop$''',
+    '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJyZXBsYXkifQ\.c2lnbmF0dXJl(\\\\nopenai)?$''',
+    '''^-{5}BEGIN RSA PRIVATE KEY-{5}\\nMIIBreplayFAKEkeyMATERIAL\\n-{5}END RSA PRIVATE KEY-{5}( end",\s*"key \[REDACTED:pem-private-key\] end",\s*\),\s*\(\s*"key -{5}BEGIN PRIVATE KEY-{5})?$''',
+]
+
+[[allowlists]]
+description = "Dummy client configuration values"
+condition = "AND"
+paths = ['''^desktop/src/(clients|servers)\.rs$''']
+regexes = ['''^(tok-12345678|sk-live-abc123)$''']
