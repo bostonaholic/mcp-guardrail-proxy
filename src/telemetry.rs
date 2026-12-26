@@ -86,7 +86,7 @@ fn secret_patterns() -> &'static [SecretPattern] {
             ),
             (
                 "google-api-key",
-                r"(?P<prefix>^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})AIza[A-Za-z0-9_-]{35}",
+                r"(?P<prefix>^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})AIza[A-Za-z0-9_-]{35,}",
             ),
             (
                 "aws-access-key-id",
@@ -98,7 +98,7 @@ fn secret_patterns() -> &'static [SecretPattern] {
             ),
             (
                 "aws-secret-access-key",
-                r"(?P<prefix>%[0-9A-Fa-f]{2}|^|[^A-Za-z0-9+/])(?P<aws>[A-Za-z0-9/+]{40,})",
+                r"(?P<prefix>%[0-9A-Fa-f]{2}|^|[^A-Za-z0-9+/%])(?P<aws>[A-Za-z0-9/+]{40,})",
             ),
         ];
         sources
@@ -119,11 +119,16 @@ pub fn redact_secrets(text: &str) -> String {
         let replacement = pattern
             .regex
             .replace_all(&redacted, |captures: &regex::Captures<'_>| {
-                // Match the entire run so a longer identifier never gets partially redacted.
-                if captures.name("aws").is_some_and(|key| key.len() != 40) {
-                    return captures[0].to_owned();
+                let mut prefix = captures.name("prefix").map_or("", |m| m.as_str());
+                if let Some(key) = captures.name("aws") {
+                    // A slash can be a key byte or the start of a URL path.
+                    // Only redact a longer run when its last 40 bytes follow a slash.
+                    let before = &key.as_str()[..key.len() - 40];
+                    if !before.is_empty() && !before.ends_with('/') {
+                        return captures[0].to_owned();
+                    }
+                    prefix = &captures[0][..prefix.len() + before.len()];
                 }
-                let prefix = captures.name("prefix").map_or("", |m| m.as_str());
                 format!("{prefix}[REDACTED:{}]", pattern.kind)
             });
         if let std::borrow::Cow::Owned(text) = replacement {

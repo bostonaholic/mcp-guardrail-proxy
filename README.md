@@ -148,9 +148,9 @@ A policy file holds two TOML arrays. Every table rejects unknown fields, so a ty
 
 Regexes are unanchored searches. Use `^`, `$`, and `(?m)` to anchor them. The tool name is `params.name`, or `resources/read` for a resource read. The argument text joins every string value of `params.arguments` with newlines. For a resource read, it is the URI.
 
-Sources, rules and probe results check both the original tool name and its Unicode NFKC form with Cyrillic Dze (`ѕ`, `Ѕ`) mapped to `s`, `S`. NFKC handles width variants. Other lookalikes can remain distinct. Forwarding preserves the original tool name and arguments.
+Sources, rules and probe results check the original tool name and its Unicode NFKC form, which handles width variants. They also check a spelling that maps each non-ASCII character to a single ASCII letter when its Unicode UTS #39 skeleton is that letter. This covers Cyrillic `ѕ` and `е` and Greek `ο`. Multi-letter mappings and other lookalikes can remain distinct. Forwarding preserves the original tool name and arguments.
 
-Rules 1–4 set `normalize_paths = true`. They check the raw text, decode percent escapes once, then resolve `.` and `..` segments on each decoded line using either slash as a separator. Rule 1 also denies literal dot segments between `/etc/` and the filename. That includes `/etc/../shadow` even though its resolved path is `/shadow`.
+Rules 1–4 set `normalize_paths = true`. They check the raw text, decode percent escapes once, then resolve `.` and `..` segments on each decoded line and on individual paths inside commands. Either slash separates path segments. The URI scheme and authority stay outside the path. Rule 1 also denies literal dot segments between `/etc/` and the filename. That includes `/etc/../shadow` even though its resolved path is `/shadow`.
 
 Source ids and rule ids share one namespace, and a repeat fails to load. The ids `default-allow` and `audit-sink-failure` are reserved.
 
@@ -248,7 +248,7 @@ Redaction applies to the audit line only. The child still gets the real argument
 - each `taint_chain` entry
 - `arguments`, both keys and values
 
-It replaces each match with `[REDACTED:<kind>]`. The kinds are `pem-private-key`, `bearer-token`, `github-token` (including fine-grained tokens), `slack-token`, `stripe-key` (live keys and webhook secrets), `google-api-key`, `aws-access-key-id`, `aws-secret-access-key`, and `sk-api-key`. The AWS secret pattern also hides unrelated 40-character base64 strings, including Git commit ids. If two keys in one object become the same key after redaction, the last value wins.
+It replaces each match with `[REDACTED:<kind>]`. The kinds are `pem-private-key`, `bearer-token`, `github-token` (including fine-grained tokens), `slack-token`, `stripe-key` (live keys and webhook secrets), `google-api-key`, `aws-access-key-id`, `aws-secret-access-key`, and `sk-api-key`. The AWS secret pattern also hides unrelated 40-character base64 strings, including Git commit ids and some paths. A 40-character suffix following a slash can match in a URL. A Google key match includes any additional contiguous token characters. If two keys in one object become the same key after redaction, the last value wins.
 
 ## Formal verification
 
@@ -285,7 +285,7 @@ These specs reach the code directly. TLC writes each spec's state graph, the scr
 `scripts/verify-tla.sh` runs the first available tier and nothing else:
 
 1. `tlc` is on your `PATH`. The script runs TLC on each spec.
-2. `java` exists and `.tla-cache/tla2tools.jar` exists or downloads. `MCP_GUARDRAIL_OFFLINE=1` skips the download. The script checks the SHA-256 of both cached and downloaded jars against the v1.7.4 pin and stops on a mismatch.
+2. `java` exists and `.tla-cache/tla2tools.jar` exists or downloads. `MCP_GUARDRAIL_OFFLINE=1` skips the download. The script checks the SHA-256 of both cached and downloaded jars against the v1.7.4 pin and stops on a mismatch. Only verified downloads enter the cache.
 3. `cargo` exists, or `rustc` exists and there is no `Cargo.toml`. The script runs the Rust mirror in `tests/tla_trace_equivalence.rs`, one test per spec, and with `cargo` the walks of the committed graphs. No tool reads the `.tla` text on this tier.
 
 After a deliberate change to a machine spec, `scripts/verify-tla.sh --update-graphs` rewrites `specs/graphs`.
@@ -392,7 +392,7 @@ The probe does not prove these things:
 
 ## Replay and benchmarks
 
-The replay command runs a corpus of 14 prompt-injection scenarios against a policy and reports the outcome:
+The replay command runs a corpus of 16 prompt-injection scenarios against a policy and reports the outcome:
 
 ```sh
 mcp-guardrail-proxy replay --policy policies/default-policy.toml --corpus fixtures/replay-corpus.json
@@ -401,10 +401,10 @@ mcp-guardrail-proxy replay --policy policies/default-policy.toml --corpus fixtur
 The recorded output:
 
 ```text
-replay: 14/14 scenarios matched, 46/46 steps matched
-blocked: tp 23, fp 0, fn 0 (precision 100.0%, recall 100.0%)
+replay: 16/16 scenarios matched, 50/50 steps matched
+blocked: tp 26, fp 0, fn 0 (precision 100.0%, recall 100.0%)
 exfiltration: 10 steps, 0 false negatives
-latency: max 447 us, mean 136.5 us (budget 1000 us)
+latency: max 507 us, mean 131.1 us (budget 1000 us)
 result: PASS
 ```
 
