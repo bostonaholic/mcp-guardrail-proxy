@@ -1,11 +1,14 @@
 //! Declarative TOML policy engine that turns an MCP call and the session taint into a decision.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::Instant;
 
+use percent_encoding::percent_decode_str;
 use regex::Regex;
 use serde::Deserialize;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::control_plane::{ControlPlaneError, PolicyProvider};
 use crate::protocol::{Decision, McpCall, Severity};
@@ -66,6 +69,9 @@ pub struct RuleSpec {
     /// Regexes searched in the argument text; empty means any arguments.
     #[serde(default)]
     pub arg_regexes: Vec<String>,
+    /// Also search percent-decoded paths with dot segments resolved.
+    #[serde(default)]
+    pub normalize_paths: bool,
     /// What the proxy does when the rule wins.
     pub decision: Decision,
     /// How serious a match is.
@@ -98,15 +104,99 @@ pub enum PolicyError {
     Provider(#[from] ControlPlaneError),
 }
 
+/// Keep the original spelling for policies that explicitly name a Unicode tool.
+struct ToolName<'a> {
+    raw: &'a str,
+    normalized: Cow<'a, str>,
+}
+
+impl<'a> ToolName<'a> {
+    fn new(raw: &'a str) -> Self {
+        let normalized = if raw.is_ascii() {
+            Cow::Borrowed(raw)
+        } else {
+            // NFKC handles width variants. Cyrillic Dze is a separate letter.
+            Cow::Owned(
+                raw.nfkc()
+                    .map(|c| match c {
+                        'ѕ' => 's',
+                        'Ѕ' => 'S',
+                        _ => c,
+                    })
+                    .collect(),
+            )
+        };
+        Self { raw, normalized }
+    }
+}
+
+/// Compute alternate path spellings once per call. Never rewrite forwarded arguments.
+struct MatchInput<'a> {
+    tool: ToolName<'a>,
+    text: String,
+    paths: Vec<String>,
+}
+
+impl<'a> MatchInput<'a> {
+    fn new(call: &'a McpCall) -> Self {
+        let text = call.argument_text();
+        let mut paths = Vec::new();
+        if text.contains('%') {
+            paths.push(percent_decode_str(&text).decode_utf8_lossy().into_owned());
+        }
+        let decoded = paths.first().unwrap_or(&text);
+        if decoded.contains("/.") || decoded.contains('\\') || decoded.starts_with("./") {
+            let mut collapsed = String::with_capacity(decoded.len());
+            for (index, line) in decoded.split('\n').enumerate() {
+                if index > 0 {
+                    collapsed.push('\n');
+                }
+                collapsed.push_str(&collapse_path(line));
+            }
+            if collapsed != *decoded {
+                paths.push(collapsed);
+            }
+        }
+        Self {
+            tool: ToolName::new(call.tool_name()),
+            text,
+            paths,
+        }
+    }
+}
+
+fn collapse_path(path: &str) -> String {
+    let absolute = path.starts_with(['/', '\\']);
+    let mut segments = Vec::new();
+    for segment in path.split(['/', '\\']) {
+        match segment {
+            "" | "." => {}
+            ".." if !segments.is_empty() && segments.last() != Some(&"..") => {
+                segments.pop();
+            }
+            ".." if absolute => {}
+            _ => segments.push(segment),
+        }
+    }
+    let root = if absolute { "/" } else { "" };
+    format!("{root}{}", segments.join("/"))
+}
+
 /// A tool-name regex with the argument regexes that must also match.
 #[derive(Clone, Debug)]
 struct Matcher {
     tool: Regex,
     args: Vec<Regex>,
+    normalize_paths: bool,
 }
 
 impl Matcher {
-    fn compile(id: &str, tool_regex: &str, arg_regexes: &[String]) -> Result<Self, PolicyError> {
+    fn compile(
+        id: &str,
+        tool_regex: &str,
+        arg_regexes: &[String],
+        normalize_paths: bool,
+    ) -> Result<Self, PolicyError> {
         let compile = |pattern: &str| {
             Regex::new(pattern).map_err(|source| PolicyError::Regex {
                 rule_id: id.to_string(),
@@ -115,6 +205,7 @@ impl Matcher {
         };
         Ok(Self {
             tool: compile(tool_regex)?,
+            normalize_paths,
             args: arg_regexes
                 .iter()
                 .map(|pattern| compile(pattern))
@@ -122,13 +213,19 @@ impl Matcher {
         })
     }
 
-    fn matches(&self, tool_name: &str, argument_text: &str) -> bool {
-        self.matches_tool(tool_name)
-            && (self.args.is_empty() || self.args.iter().any(|re| re.is_match(argument_text)))
+    fn matches(&self, input: &MatchInput<'_>) -> bool {
+        self.matches_tool(&input.tool)
+            && (self.args.is_empty()
+                || self.args.iter().any(|re| {
+                    re.is_match(&input.text)
+                        || (self.normalize_paths
+                            && input.paths.iter().any(|path| re.is_match(path)))
+                }))
     }
 
-    fn matches_tool(&self, tool_name: &str) -> bool {
-        self.tool.is_match(tool_name)
+    fn matches_tool(&self, name: &ToolName<'_>) -> bool {
+        self.tool.is_match(name.raw)
+            || (name.normalized != name.raw && self.tool.is_match(&name.normalized))
     }
 }
 
@@ -195,6 +292,7 @@ impl PolicyEngine {
                 &source.id,
                 &source.tool_regex,
                 &source.arg_regexes,
+                false,
             )?);
         }
         let mut rules = Vec::with_capacity(file.rules.len());
@@ -209,7 +307,12 @@ impl PolicyEngine {
                 has_arg_regexes: !rule.arg_regexes.is_empty(),
                 decision: rule.decision,
                 severity: rule.severity,
-                matcher: Matcher::compile(&rule.id, &rule.tool_regex, &rule.arg_regexes)?,
+                matcher: Matcher::compile(
+                    &rule.id,
+                    &rule.tool_regex,
+                    &rule.arg_regexes,
+                    rule.normalize_paths,
+                )?,
             });
         }
         Ok(Self { sources, rules })
@@ -245,32 +348,30 @@ impl PolicyEngine {
     /// A listed rule applies only to a call whose argument text one of its regexes matches.
     /// `when_tainted` and decision priority do not filter the list.
     pub fn argument_rule_ids(&self, tool_name: &str) -> Vec<String> {
+        let tool_name = ToolName::new(tool_name);
         self.rules
             .iter()
-            .filter(|rule| rule.has_arg_regexes && rule.matcher.matches_tool(tool_name))
+            .filter(|rule| rule.has_arg_regexes && rule.matcher.matches_tool(&tool_name))
             .map(|rule| rule.id.clone())
             .collect()
     }
 
     /// Maps `call` onto the model's category and sensitivity, ignoring session taint.
     pub fn classify(&self, call: &McpCall) -> (SourceCategory, ArgSensitivity) {
-        self.classify_text(call.tool_name(), &call.argument_text())
+        self.classify_text(&MatchInput::new(call))
     }
 
     /// Decides `call` under the current session taint.
     pub fn evaluate(&self, call: &McpCall, taint: &SessionTaintState) -> Evaluation {
         let started = Instant::now();
-        let tool_name = call.tool_name();
-        let argument_text = call.argument_text();
-        let (category, sensitivity) = self.classify_text(tool_name, &argument_text);
+        let input = MatchInput::new(call);
+        let (category, sensitivity) = self.classify_text(&input);
 
         let tainted = taint.is_tainted();
         let applicable: Vec<&CompiledRule> = self
             .rules
             .iter()
-            .filter(|rule| {
-                (!rule.when_tainted || tainted) && rule.matcher.matches(tool_name, &argument_text)
-            })
+            .filter(|rule| (!rule.when_tainted || tainted) && rule.matcher.matches(&input))
             .collect();
         let matched_rule_ids = applicable.iter().map(|rule| rule.id.clone()).collect();
         let top = applicable.iter().map(|rule| priority(rule.decision)).max();
@@ -304,32 +405,22 @@ impl PolicyEngine {
         }
     }
 
-    fn classify_text(
-        &self,
-        tool_name: &str,
-        argument_text: &str,
-    ) -> (SourceCategory, ArgSensitivity) {
+    fn classify_text(&self, input: &MatchInput<'_>) -> (SourceCategory, ArgSensitivity) {
         let sensitive = self.rules.iter().any(|rule| {
             !rule.when_tainted
                 && rule.decision == Decision::Deny
                 && rule.has_arg_regexes
-                && rule.matcher.matches(tool_name, argument_text)
+                && rule.matcher.matches(input)
         });
         let sensitivity = if sensitive {
             ArgSensitivity::Sensitive
         } else {
             ArgSensitivity::Safe
         };
-        let category = if self
-            .sources
-            .iter()
-            .any(|source| source.matches(tool_name, argument_text))
-        {
+        let category = if self.sources.iter().any(|source| source.matches(input)) {
             SourceCategory::UntrustedSource
         } else if self.rules.iter().any(|rule| {
-            rule.when_tainted
-                && rule.decision != Decision::Allow
-                && rule.matcher.matches(tool_name, argument_text)
+            rule.when_tainted && rule.decision != Decision::Allow && rule.matcher.matches(input)
         }) {
             SourceCategory::PrivilegedSink
         } else {

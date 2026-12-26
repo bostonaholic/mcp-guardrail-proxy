@@ -74,7 +74,19 @@ fn secret_patterns() -> &'static [SecretPattern] {
             ("bearer-token", r"(?i)\bbearer\s+[A-Za-z0-9\-._~+/]+=*"),
             (
                 "github-token",
-                r"(?P<prefix>^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})ghp_[A-Za-z0-9]{36}\b",
+                r"(?P<prefix>^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})(?:gh[pousr]_[A-Za-z0-9]{36}\b|github_pat_[A-Za-z0-9_]{22,})",
+            ),
+            (
+                "slack-token",
+                r"(?P<prefix>^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})xox[a-z]+-[A-Za-z0-9_-]{10,}",
+            ),
+            (
+                "stripe-key",
+                r"(?P<prefix>^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})(?:[sr]k_live_|whsec_)[A-Za-z0-9_-]{16,}",
+            ),
+            (
+                "google-api-key",
+                r"(?P<prefix>^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})AIza[A-Za-z0-9_-]{35}",
             ),
             (
                 "aws-access-key-id",
@@ -83,6 +95,10 @@ fn secret_patterns() -> &'static [SecretPattern] {
             (
                 "sk-api-key",
                 r"(?P<prefix>^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})sk-[A-Za-z0-9_\-]{16,}",
+            ),
+            (
+                "aws-secret-access-key",
+                r"(?P<prefix>%[0-9A-Fa-f]{2}|^|[^A-Za-z0-9+/])(?P<aws>[A-Za-z0-9/+]{40,})",
             ),
         ];
         sources
@@ -100,11 +116,19 @@ fn secret_patterns() -> &'static [SecretPattern] {
 pub fn redact_secrets(text: &str) -> String {
     let mut redacted = text.to_string();
     for pattern in secret_patterns() {
-        let replacement = format!("${{prefix}}[REDACTED:{}]", pattern.kind);
-        redacted = pattern
+        let replacement = pattern
             .regex
-            .replace_all(&redacted, replacement.as_str())
-            .into_owned();
+            .replace_all(&redacted, |captures: &regex::Captures<'_>| {
+                // Match the entire run so a longer identifier never gets partially redacted.
+                if captures.name("aws").is_some_and(|key| key.len() != 40) {
+                    return captures[0].to_owned();
+                }
+                let prefix = captures.name("prefix").map_or("", |m| m.as_str());
+                format!("{prefix}[REDACTED:{}]", pattern.kind)
+            });
+        if let std::borrow::Cow::Owned(text) = replacement {
+            redacted = text;
+        }
     }
     redacted
 }

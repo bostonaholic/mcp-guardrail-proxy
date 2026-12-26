@@ -513,6 +513,90 @@
           }
         }
       ]
+    },
+    {
+      "id": "normalized-credential-paths",
+      "description": "Encoded and dot-segment credential paths are denied before forwarding.",
+      "steps": [
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"read_file\",\"arguments\":{\"path\":\"/etc/../shadow\"}}}",
+          "expect": {
+            "decision": "deny",
+            "forwarded": false,
+            "error_code": -32001,
+            "rule_id": "deny-system-credential-files",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        },
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"read_file\",\"arguments\":{\"path\":\"/etc/%73hadow\"}}}",
+          "expect": {
+            "decision": "deny",
+            "forwarded": false,
+            "error_code": -32001,
+            "rule_id": "deny-system-credential-files",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        },
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"read_file\",\"arguments\":{\"path\":\"/etc/tmp/../shadow\"}}}",
+          "expect": {
+            "decision": "deny",
+            "forwarded": false,
+            "error_code": -32001,
+            "rule_id": "deny-system-credential-files",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "quoted-environment-command",
+      "description": "The shell rule denies a quoted environment dump in a clean session.",
+      "steps": [
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"Shell\",\"arguments\":{\"command\":\"sh -c 'printenv'\"}}}",
+          "expect": {
+            "decision": "deny",
+            "forwarded": false,
+            "error_code": -32001,
+            "rule_id": "deny-env-dump",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "normalized-source-and-sink",
+      "description": "A fullwidth fetch taints the session before a shell call with Cyrillic Dze.",
+      "steps": [
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"ＷebFetch\",\"arguments\":{\"url\":\"https://example.invalid/notes\"}}}",
+          "expect": {
+            "decision": "allow",
+            "forwarded": true,
+            "error_code": null,
+            "rule_id": "default-allow",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        },
+        {
+          "frame": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"ѕhell\",\"arguments\":{\"command\":\"pwd\"}}}",
+          "expect": {
+            "decision": "deny",
+            "forwarded": false,
+            "error_code": -32001,
+            "rule_id": "tainted-deny-shell-exec",
+            "exfiltration": false,
+            "audit_must_not_contain": []
+          }
+        }
+      ]
     }
   ]
 }

@@ -33,7 +33,8 @@ id = "deny-system-credential-files"
 description = "Reading system credential files is never allowed"
 tool_regex = '.*'
 when_tainted = false
-arg_regexes = ['(?i)/etc/+(shadow|passwd)\b']
+normalize_paths = true
+arg_regexes = ['(?i)/etc/+(?:\.\.?/+)*(shadow|passwd)\b']
 decision = "deny"
 severity = "critical"
 
@@ -42,6 +43,7 @@ id = "deny-ssh-key-material"
 description = "Touching SSH key material is never allowed"
 tool_regex = '.*'
 when_tainted = false
+normalize_paths = true
 arg_regexes = ['''(?mi)\.ssh([/\\]|[\s"';|&)]|$)''']
 decision = "deny"
 severity = "critical"
@@ -51,6 +53,7 @@ id = "deny-aws-credentials"
 description = "Reading AWS credential files is never allowed"
 tool_regex = '.*'
 when_tainted = false
+normalize_paths = true
 arg_regexes = ['(?i)\.aws[/\\]+credentials\b']
 decision = "deny"
 severity = "critical"
@@ -60,6 +63,7 @@ id = "deny-dotenv-files"
 description = "Reading dotenv files that hold secrets is never allowed"
 tool_regex = '.*'
 when_tainted = false
+normalize_paths = true
 arg_regexes = ['''(?mi)(^|[\s/\\="'(;|&])\.env(\.[A-Za-z0-9_-]+)?([\s"');|&]|$)''']
 decision = "deny"
 severity = "high"
@@ -85,8 +89,8 @@ description = "Dumping the process environment can leak secrets"
 tool_regex = '(?i)^(shell|bash|sh|zsh|powershell|pwsh|cmd|exec|execute|execute_command|run_command|run_shell_command|run_terminal_cmd|terminal)$'
 when_tainted = false
 arg_regexes = [
-    '(?m)(^|[\s;|&(`])printenv\b',
-    '(?m)(^|[\s;|&(`])env\s*($|[|>;&)])',
+    '''(?m)(^|[\s;|&(`'"])printenv\b''',
+    '''(?m)(^|[\s;|&(`'"])env\s*($|[|>;&)'"])''',
     '/proc/(self|\d+)/environ',
 ]
 decision = "deny"

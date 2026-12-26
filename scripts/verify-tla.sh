@@ -16,7 +16,8 @@ cd "$ROOT"
 
 CACHE="$ROOT/.tla-cache"
 JAR="$CACHE/tla2tools.jar"
-JAR_URL="https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar"
+JAR_URL="https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar"
+JAR_SHA256="936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 GOOD_SPEC="McpGuardrailTaint"
 BROKEN_SPEC="McpGuardrailTaintBroken"
 GOOD_EVIDENCE="Model checking completed. No error has been found."
@@ -75,17 +76,22 @@ sha256_of() {
 # Tier 2 is available when java exists and the jar is cached or downloads.
 tier2_available() {
   has java || return 1
-  [ -f "$JAR" ] && return 0
-  [ "${MCP_GUARDRAIL_OFFLINE:-0}" = "1" ] && return 1
-  has curl || return 1
-  mkdir -p "$CACHE"
-  if curl -fsSL --max-time 60 -o "$JAR.part" "$JAR_URL"; then
-    mv "$JAR.part" "$JAR"
-    echo "verify-tla: downloaded tla2tools.jar, sha256 $(sha256_of "$JAR")"
-    return 0
+  if [ ! -f "$JAR" ]; then
+    [ "${MCP_GUARDRAIL_OFFLINE:-0}" = "1" ] && return 1
+    has curl || return 1
+    mkdir -p "$CACHE" || exit 1
+    local part
+    part=$(mktemp "$JAR.XXXXXX") || exit 1
+    if ! curl -fsSL --max-time 60 -o "$part" "$JAR_URL"; then
+      rm -f "$part"
+      return 1
+    fi
+    mv "$part" "$JAR" || exit 1
   fi
-  rm -f "$JAR.part"
-  return 1
+  if [ "$(sha256_of "$JAR")" != "$JAR_SHA256" ]; then
+    echo "FAIL $JAR: SHA-256 mismatch. Remove the cached jar and retry online." >&2
+    exit 1
+  fi
 }
 
 # run_tlc <spec> <tlc command...>: runs TLC on a fresh copy of specs/ under
