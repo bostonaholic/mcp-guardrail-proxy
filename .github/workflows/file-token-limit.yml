@@ -1,0 +1,48 @@
+name: File token limit
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: file-token-limit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  file-token-limit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Limit changed files to 5,000 estimated tokens
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        shell: python
+        run: |
+          import os
+          import subprocess
+
+          # Compare the PR merge result with its base. Count four bytes per token.
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          paths = git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=AMT",
+                      os.environ["BASE"], "HEAD", "--")
+          failed = False
+          for path in paths.split(b"\0"):
+              if not path or path in (b"Cargo.lock", b"desktop/Cargo.lock"):
+                  continue
+              if path.startswith(b"specs/graphs/") and path.endswith(b".graph"):
+                  continue
+              if path.endswith((b".icns", b".ico", b".png")):
+                  continue
+              size = int(git("cat-file", "-s", b"HEAD:" + path))
+              if size > 20_000:
+                  print(f"{path!r} has {size} bytes. Split it into files of at most 20,000 bytes.")
+                  failed = True
+          raise SystemExit(failed)
