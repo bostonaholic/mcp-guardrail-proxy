@@ -444,8 +444,7 @@ fn build_tray(app: &AppHandle, first: &Snapshot, updates: TrayItem) -> tauri::Re
         ],
     )?;
     let tray = TrayIconBuilder::with_id(TRAY_ID)
-        .icon(tauri::include_image!("icons/tray.png"))
-        .icon_as_template(true)
+        .icon_templated(tauri::include_image!("icons/tray.png"))
         .tooltip(&status)
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
