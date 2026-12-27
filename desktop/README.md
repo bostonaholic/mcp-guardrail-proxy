@@ -6,7 +6,7 @@ The app reads the log. For its Servers tab, it also reads the MCP client config 
 
 ## Run it
 
-You need Rust and `tauri-cli` (`cargo install tauri-cli --version "^2" --locked`).
+You need Rust 1.94 or later and `tauri-cli` (`cargo install tauri-cli --version "^2" --locked`).
 
 ```sh
 cd desktop

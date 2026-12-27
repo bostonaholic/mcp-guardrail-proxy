@@ -15,9 +15,9 @@ Every other failure stops the run.
 
 A path placeholder in a command, such as `<file>`, `<record>`, or a `--policy` path, is a full path. Replace a leading `~` with the value of `$HOME`. A shell does not expand `~` inside quotes, so `'~/.cursor/mcp.json'` names no file.
 
-You need macOS or Linux, a POSIX shell, and Rust 1.85 or later.
+You need macOS or Linux, a POSIX shell, and Rust 1.85 or later for the proxy. Building the desktop app requires Rust 1.94 or later.
 
-1. Run `cargo --version`. If `cargo` is absent, stop and tell the user to install Rust from <https://rustup.rs>. If the version is below 1.85, stop and tell the user to run `rustup update`.
+1. Run `cargo --version`. If `cargo` is absent, stop and tell the user to install Rust from <https://rustup.rs>. If the version is below 1.85 (1.94 when building the desktop app), stop and tell the user to run `rustup update`.
 
 2. Install the binary. The crate is not on crates.io, so cargo builds it from GitHub. The build takes several minutes, so give the command a timeout of at least 10 minutes.
 

@@ -30,6 +30,7 @@ jobs:
           tool: cargo-audit@0.23.0
 
       - run: cargo audit
+      - run: cargo audit --file desktop/Cargo.lock
 
       - name: Install desktop build dependencies
         run: |
