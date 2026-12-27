@@ -2,7 +2,7 @@
 name = "mcp-guardrail-desktop"
 version = "0.5.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.94"
 license = "MIT OR Apache-2.0"
 description = "Tray app that watches the mcp-guardrail-proxy audit log, checks for updates, and has a Servers tab for MCP servers that the proxy does not wrap"
 publish = false
@@ -14,10 +14,11 @@ tauri-build = { version = "2", features = [] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
-tauri-plugin-notification = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-updater = "2"
+tauri = { version = "2.13.1", features = ["tray-icon", "image-png"] }
+# Versions 2.6 through 2.8.1 require zbus 5 (RUSTSEC-2026-0724).
+tauri-plugin-notification = "=2.5.1"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-updater = "2.14.1"
 rustix = { version = "1", features = ["process"] }
 tempfile = "3"
 toml_edit = "0.25"

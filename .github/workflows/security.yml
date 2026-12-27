@@ -30,6 +30,7 @@ jobs:
           tool: cargo-audit@0.23.0
 
       - run: cargo audit
+      - run: cargo audit --file desktop/Cargo.lock
 
       - name: Install desktop build dependencies
         run: |
@@ -45,4 +46,6 @@ jobs:
             desktop/target
           key: ${{ runner.os }}-cargo-${{ hashFiles('desktop/Cargo.lock') }}
 
+      - run: cargo fmt --manifest-path desktop/Cargo.toml --check
+      - run: cargo clippy --locked --manifest-path desktop/Cargo.toml --all-targets --features self-install -- -D warnings
       - run: cargo test --locked --manifest-path desktop/Cargo.toml

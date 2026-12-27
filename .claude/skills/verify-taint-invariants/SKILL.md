@@ -2,7 +2,7 @@
 name: verify-taint-invariants
 description: Re-run the MCP guardrail taint invariant checks for the taint, policy, and proxy state machine in src/taint.rs, src/policy.rs, src/proxy.rs and its TLA+ spec specs/McpGuardrailTaint.tla. Run them after any change under src, specs, tests, scripts, policies, or fixtures, or to Cargo.toml or Cargo.lock. Prove that the checks catch a deliberate break before you move the sync commit.
 metadata:
-  sync-commit: 09699ef263653fd890bc0ad71991303be2d06bb4
+  sync-commit: 2963d5c646ccffe775fef5a8d8a04676caab184f
   verified-files: src/taint.rs src/policy.rs src/proxy.rs src/machines specs
   verified-paths: src specs tests scripts policies fixtures desktop/src
 ---

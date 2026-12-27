@@ -154,10 +154,10 @@ mod tests {
     fn file_bytes(step: &Step<'_>, start: u64) -> Vec<u8> {
         let len: u64 = step.to["fileLen"].parse().expect("fileLen is a number");
         let mut bytes = vec![b'x'; (len - start) as usize];
-        if step.to["midLine"] == "FALSE" {
-            if let Some(last) = bytes.last_mut() {
-                *last = b'\n';
-            }
+        if step.to["midLine"] == "FALSE"
+            && let Some(last) = bytes.last_mut()
+        {
+            *last = b'\n';
         }
         bytes
     }
