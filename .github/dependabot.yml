@@ -1,0 +1,39 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/desktop"]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Denver
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    groups:
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+      serde:
+        patterns: ["serde", "serde_*"]
+      tokio:
+        patterns: ["tokio", "tokio-*"]
+      unicode:
+        patterns: ["unicode-*"]
+      objc2:
+        patterns: ["objc2", "objc2-*", "block2"]
+      cargo-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Denver
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
