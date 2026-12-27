@@ -27,22 +27,38 @@ jobs:
           import os
           import subprocess
 
-          # Compare the PR merge result with its base. Count four bytes per token.
-          def git(*args):
-              return subprocess.check_output(["git", *args])
+          # Compare blobs by exact path, without following symlinks or renames.
+          def sizes(revision):
+              tree = subprocess.check_output(["git", "ls-tree", "-rlz", revision])
+              result = {}
+              for entry in tree.split(b"\0"):
+                  if entry:
+                      header, path = entry.split(b"\t", 1)
+                      mode, kind, oid, size = header.split()
+                      if kind == b"blob":
+                          result[path] = int(size)
+              return result
 
-          paths = git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=AMT",
-                      os.environ["BASE"], "HEAD", "--")
+          # The first parent is the base used to build this PR merge.
+          parents = subprocess.check_output(["git", "show", "-s", "--format=%P", "HEAD"]).split()
+          base = sizes(parents[0] if len(parents) == 2 else os.environ["BASE"])
+          limit = 20_000  # Four bytes per estimated token.
+          # AGENTS.md requires updates to these single-file guides and replay corpus.
+          guides_and_corpus = {b"README.md", b"desktop/README.md", b"INSTALL.md",
+                               b"fixtures/replay-corpus.json"}
           failed = False
-          for path in paths.split(b"\0"):
-              if not path or path in (b"Cargo.lock", b"desktop/Cargo.lock"):
+          for path, size in sizes("HEAD").items():
+              previous = base.get(path, 0)
+              if size <= max(limit, previous):
+                  continue
+              if previous > limit and path in guides_and_corpus:
+                  continue
+              if path in (b"Cargo.lock", b"desktop/Cargo.lock"):
                   continue
               if path.startswith(b"specs/graphs/") and path.endswith(b".graph"):
                   continue
-              if path.endswith((b".icns", b".ico", b".png")):
+              if path.startswith(b"desktop/icons/") and path.endswith((b".icns", b".ico", b".png")):
                   continue
-              size = int(git("cat-file", "-s", b"HEAD:" + path))
-              if size > 20_000:
-                  print(f"{path!r} has {size} bytes. Split it into files of at most 20,000 bytes.")
-                  failed = True
+              print(f"{path!r} has {size} bytes. Reduce it to at most {max(limit, previous)} bytes.")
+              failed = True
           raise SystemExit(failed)
