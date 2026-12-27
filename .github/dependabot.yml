@@ -23,6 +23,7 @@ updates:
       objc2:
         patterns: ["objc2", "objc2-*", "block2"]
       cargo-minor-patch:
+        patterns: ["*"]
         update-types: ["minor", "patch"]
 
   - package-ecosystem: github-actions
