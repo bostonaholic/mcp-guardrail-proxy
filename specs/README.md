@@ -40,7 +40,7 @@ Each spec has a `*Broken.tla` variant that must fail, which proves the check can
 
 ## What this does not cover
 
-- The walks check the pure machines. The driver that feeds them, `run_session` in `src/proxy.rs`, is covered by `tests/integration_test.rs`.
+- The walks check the pure machines. The driver that feeds them, `run_session` in `src/proxy/session.rs`, is covered by `tests/integration_test.rs`.
 - The specs feed one byte at a time to `LineFramer` and `LineSplitter`, and the proxy feeds buffers. `chunk_size_never_changes_the_lines` covers the difference.
 - The bounds are small: `Cap = 2` for the line machines, `MaxLen = 3` and `MaxGen = 3` for the cursor, `MaxRevision = 3` and `MaxBlocked = 2` for the poll gate. No bound applies to `SessionLifecycle`, `CallJudgment`, or `LineWriter`, whose state spaces are finite as written.
 - `SessionLifecycle` assumes a live host reads its output. A host that holds stdout open and stops reading stalls the writer, as it always has.

@@ -7,7 +7,7 @@
 (*                                                                          *)
 (* The Policy* actions are the engine's verdict. Only the guard on          *)
 (* PolicyAllow constrains it: engine_allow_implies_abstract_allow in        *)
-(* src/policy.rs ties that guard to the engine.                             *)
+(* src/policy/tests.rs ties that guard to the engine.                       *)
 (***************************************************************************)
 VARIABLES phase,                 \* see Phases
           category,              \* "None" | "Benign" | "Source" | "Sink"
