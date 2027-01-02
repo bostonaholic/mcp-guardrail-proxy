@@ -16,6 +16,10 @@ allow = [
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
+skip = [
+    # windows-sys 0.61 requires windows-link 0.2 while tokio 1.55 requires 0.101.
+    { crate = "windows-link@0.2.1", reason = "windows-sys 0.61 requires windows-link 0.2 while tokio 1.55 requires 0.101" },
+]
 
 [sources]
 unknown-registry = "deny"
