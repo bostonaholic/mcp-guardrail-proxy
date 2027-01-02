@@ -1,9 +1,9 @@
 ---
 name: verify-taint-invariants
-description: Re-run the MCP guardrail taint invariant checks for the taint, policy, and proxy state machine in src/taint.rs, src/policy.rs, src/proxy.rs and its TLA+ spec specs/McpGuardrailTaint.tla. Run them after any change under src, specs, tests, scripts, policies, or fixtures, or to Cargo.toml or Cargo.lock. Prove that the checks catch a deliberate break before you move the sync commit.
+description: Re-run the MCP guardrail taint invariant checks for the taint, policy, and proxy state machine in src/taint.rs, src/policy.rs, src/policy/, src/proxy.rs and src/proxy/, and the TLA+ spec specs/McpGuardrailTaint.tla. Run them after any change under src, specs, tests, scripts, policies, or fixtures, or to Cargo.toml or Cargo.lock. Prove that the checks catch a deliberate break before you move the sync commit.
 metadata:
-  sync-commit: 4f320abdad63583b058c481d4c03c31fb28ab199
-  verified-files: src/taint.rs src/policy.rs src/proxy.rs src/machines specs
+  sync-commit: 45da97ffe9b5a722e8479c38d007f2bf0c3b0d13
+  verified-files: src/taint.rs src/policy.rs src/policy src/proxy.rs src/proxy src/machines specs
   verified-paths: src specs tests scripts policies fixtures desktop/src
 ---
 
@@ -22,7 +22,7 @@ The sync commit is the last commit on whose tree every command under "Run both v
 Run this command from the repository root:
 
 ```sh
-git diff --quiet 4f320abdad63583b058c481d4c03c31fb28ab199 -- src specs tests scripts policies fixtures desktop/src
+git diff --quiet 45da97ffe9b5a722e8479c38d007f2bf0c3b0d13 -- src specs tests scripts policies fixtures desktop/src
 ```
 
 Replace the hash with the value of `metadata.sync-commit` if it has moved. Exit 0 means the verified paths match the sync commit. A non-zero exit means they changed, so run the commands under "Run both verification paths".
@@ -82,7 +82,7 @@ A different count means the spec and the mirror diverged. Find out which one cha
 `cargo test --test tla_trace_equivalence` is not enough. It skips these checks:
 
 - `engine_allow_implies_abstract_allow`, the agreement test. It guards drift between `classify` and `evaluate`, because the proxy decides with `PolicyEngine::evaluate` and the model checks `SessionTaintState::decide`.
-- The rule unit tests in `src/policy.rs`. They guard the policy content, together with the replay corpus.
+- The rule unit tests in `src/policy/tests.rs` and `src/policy/tests/rules_and_loading.rs`. They guard the policy content, together with the replay corpus.
 - The proxy ordering tests. They tie the proxy to the model's phase order.
 
 ## Read a counterexample
