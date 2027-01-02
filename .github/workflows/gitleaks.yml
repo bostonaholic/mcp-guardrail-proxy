@@ -30,6 +30,6 @@ jobs:
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/gitleaks.tar.gz" gitleaks
           "$RUNNER_TEMP/gitleaks" git --redact --log-opts="--default-prefix HEAD"
           # Scan production code again without file-based test exceptions.
-          for source in src/proxy.rs src/telemetry.rs; do
+          for source in src/proxy.rs src/proxy/session.rs src/telemetry.rs; do
             sed '/^#\[cfg(test)\]/,$d' "$source" | "$RUNNER_TEMP/gitleaks" stdin --redact
           done

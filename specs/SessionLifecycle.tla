@@ -1,9 +1,10 @@
 --------------------------- MODULE SessionLifecycle ---------------------------
 (***************************************************************************)
 (* The end of a proxy session, from src/machines/session.rs and its driver *)
-(* run_session in src/proxy.rs. Host input, the child, the output relays,   *)
-(* and the host writer run at once and end in any order. The session must   *)
-(* reap the child, write or give up on every queued line, and return.       *)
+(* run_session in src/proxy/session.rs. Host input, the child, the output   *)
+(* relays, and the host writer run at once and end in any order. The        *)
+(* session must reap the child, write or give up on every queued line,      *)
+(* and return.                                                              *)
 (*                                                                          *)
 (* phase through writer are the Rust machine. The rest is the world around  *)
 (* it: forwardBlocked means a write to child stdin cannot finish, because   *)
@@ -56,7 +57,7 @@ Init ==
   /\ forwardBlocked = FALSE
   /\ graceElapsed = FALSE
 
-\* What proxy.rs returns: host output first, then the child wait, then input.
+\* What proxy/session.rs returns: host output first, then the child wait, then input.
 OutcomeOf(w, lost, end) ==
   CASE w = "Failed"             -> "HostOutputFailed"
     [] lost                     -> "ChildWaitFailed"

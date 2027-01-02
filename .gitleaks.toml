@@ -2,10 +2,26 @@
 useDefault = true
 
 # Match specific synthetic values only, even inside fixture files.
-[[allowlists]]
-description = "Proxy and replay test data"
+[[rules]]
+id = "github-pat"
+
+[[rules.allowlists]]
+description = "Synthetic token in the proxy tests"
 condition = "AND"
-paths = ['''^(src/(proxy|telemetry)\.rs|tests/integration_test\.rs|fixtures/replay-corpus\.json)$''']
+paths = ['''^src/proxy/tests\.rs$''']
+regexes = ['''^gh[p]_REPLAYfake0123456789abcdefghijklmnop$''']
+
+[[rules.allowlists]]
+description = "Original inline proxy tests in the commit that introduced the token"
+condition = "AND"
+commits = ["8f7cd995184c507a285abdee915e1a0a2727cae2"]
+paths = ['''^src/proxy\.rs$''']
+regexes = ['''^gh[p]_REPLAYfake0123456789abcdefghijklmnop$''']
+
+[[allowlists]]
+description = "Telemetry and replay test data"
+condition = "AND"
+paths = ['''^(src/telemetry\.rs|tests/integration_test\.rs|fixtures/replay-corpus\.json)$''']
 regexes = [
     '''^gh[p]_REPLAYfake0123456789abcdefghijklmnop$''',
     '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJyZXBsYXkifQ\.c2lnbmF0dXJl(\\\\nopenai)?$''',
