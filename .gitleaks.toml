@@ -12,8 +12,21 @@ regexes = [
     '''^-{5}BEGIN RSA PRIVATE KEY-{5}\\nMIIBreplayFAKEkeyMATERIAL\\n-{5}END RSA PRIVATE KEY-{5}( end",\s*"key \[REDACTED:pem-private-key\] end",\s*\),\s*\(\s*"key -{5}BEGIN PRIVATE KEY-{5})?$''',
 ]
 
-[[allowlists]]
+# Global path allowlists can skip whole files during directory scans.
+# Restrict only the rule that flags the two synthetic desktop values.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
 description = "Dummy client configuration values"
 condition = "AND"
+paths = ['''^desktop/src/(clients|servers)/tests(/.*)?\.rs$''']
+regexes = ['''^(tok-12345678|sk-live-abc123)$''']
+
+# Only the original commit stored these two values in six inline test fixtures.
+[[rules.allowlists]]
+description = "Original inline desktop fixtures in the historical import only"
+condition = "AND"
+commits = ["77cc489beac511dd44232bf75cc28299ce78d977"]
 paths = ['''^desktop/src/(clients|servers)\.rs$''']
 regexes = ['''^(tok-12345678|sk-live-abc123)$''']
