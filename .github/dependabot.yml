@@ -8,6 +8,11 @@ updates:
       time: "06:00"
       timezone: America/Denver
     open-pull-requests-limit: 5
+    ignore:
+      # Keep the desktop/Cargo.toml:18 pin. Even with the RUSTSEC-2026-0724
+      # backport, zbus 5 pulls in unmaintained crates (RUSTSEC-2026-0370..0372).
+      - dependency-name: "tauri-plugin-notification"
+        versions: [">= 2.6.0, <= 2.8.1"]
     cooldown:
       default-days: 7
       semver-major-days: 14

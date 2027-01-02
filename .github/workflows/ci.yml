@@ -29,6 +29,40 @@ jobs:
         run: cargo test --locked
       - run: cargo run --locked -- check-policy --policy policies/default-policy.toml
       - run: cargo run --locked -- replay --policy policies/default-policy.toml --corpus fixtures/replay-corpus.json
+      - name: Check network isolation
+        shell: bash
+        run: |
+          # Only grep exit 1 means no matches. A read error must fail the job.
+          expect_no_matches() {
+            local status=0
+            grep "$@" || status=$?
+            test "$status" -eq 1
+          }
+          expect_no_matches -rnE 'std::net|TcpStream|UdpSocket|reqwest|hyper' src tests
+          grep -rlE 'std::net|TcpStream|UdpSocket|reqwest|hyper|tauri_plugin_updater|UpdaterExt' desktop/src > "$RUNNER_TEMP/network-files" || test "$?" -eq 1
+          expect_no_matches -Fvx 'desktop/src/updater.rs' "$RUNNER_TEMP/network-files"
+
+  tla:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tla-cache/tla2tools.jar
+          key: tla2tools-v1.7.4-936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+      - name: Verify TLA+ invariants and committed graphs with TLC
+        shell: bash
+        run: |
+          set -o pipefail
+          ./scripts/verify-tla.sh | tee "$RUNNER_TEMP/tla.out"
+          grep -qF 'verify-tla: OK (tier 2)' "$RUNNER_TEMP/tla.out"
 
   zizmor:
     runs-on: ubuntu-24.04
@@ -43,4 +77,4 @@ jobs:
           curl -fsSL https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/zizmor.tar.gz"
           echo "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43  $RUNNER_TEMP/zizmor.tar.gz" | sha256sum --check
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/zizmor.tar.gz" zizmor
-          "$RUNNER_TEMP/zizmor" --offline .github/workflows
+          "$RUNNER_TEMP/zizmor" --offline --strict-collection --min-severity medium --pedantic .github/workflows
